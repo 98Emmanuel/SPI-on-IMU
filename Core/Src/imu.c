@@ -159,6 +159,7 @@ void IMU_Read_Temp_Conv(){
 	float temperature = 25.0f + (raw / 256.0f);
 
 	UART_Load_Flt_Msg(temperature);
+
 }
 
 static void Gyro_Calibrate(float *gyro_bias_x, float *gyro_bias_y, float *gyro_bias_z){
