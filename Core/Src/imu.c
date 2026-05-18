@@ -13,7 +13,6 @@
 #include <string.h>
 #include <stdio.h>
 
-SPI_HandleTypeDef * hspi_handle;
 
 int16_t az_raw;
 
@@ -116,34 +115,12 @@ void IMU_Init(){
 
 	  SPI_Write(CTRL6, gyro_fs);
 
-	  //  SPI_Read(CTRL6, "Gyro_fs2");
-
-	  //  Now we can read the Gyroscope registers(Check out the function IMU_Gyro_Read())
-}
-
-static void IMU_Accel_Read(int16_t *az_raw, int16_t *ay_raw, int16_t *ax_raw){
-	uint8_t accel_read_tx[7];
-	uint8_t accel_read_rx[7];
-
-	accel_read_tx[0] = 0x28 | SPI_READ_BIT;
-	accel_read_tx[1] = 0x00;
-
-	IMU_CS_LOW();
-
-	HAL_SPI_TransmitReceive(hspi_handle, accel_read_tx, accel_read_rx, 7, HAL_MAX_DELAY);
-
-	IMU_CS_HIGH();
-
-	*az_raw = (int16_t)(accel_read_rx[2] << 8 | accel_read_rx[1]);
-
-	*ay_raw = (int16_t)(accel_read_rx[4] << 8 | accel_read_rx[3]);
-
-	*ax_raw = (int16_t)(accel_read_rx[6] << 8 | accel_read_rx[5]);
 }
 
 
 void IMU_Accel_Read_Conv(){
-	IMU_Accel_Read(&az_raw, &ay_raw, &ax_raw);
+
+	SPI_MultiReg_Read(0x28, &az_raw, &ay_raw, &ax_raw);
 
 	float az_g = az_raw * 0.000061f;
 
@@ -151,51 +128,20 @@ void IMU_Accel_Read_Conv(){
 
 	float ax_g = ax_raw * 0.000061f;
 
-//	char msg1[64];
-//
-//	int len1 = snprintf(msg1, sizeof(msg1), "\nA_z : %.3f A_y : %.3f A_x : %.3f \n\r", az_g, ay_g, ax_g);
-//
-//	HAL_UART_Transmit(&huart2, (uint8_t *)msg1, len1, HAL_MAX_DELAY);
 
 	UART_Load_Read_Msg("Accel", az_g, ay_g, ax_g);
 }
 
-static void IMU_Gyro_Read(int16_t *gx_raw, int16_t *gy_raw, int16_t *gz_raw){
-	uint8_t gyro_read_tx[7];
-	uint8_t gyro_read_rx[7];
 
-	gyro_read_tx[0] = 0x22 | SPI_READ_BIT;
-	gyro_read_tx[1] = 0X00;
-
-	IMU_CS_LOW();
-
-	HAL_SPI_TransmitReceive(hspi_handle, gyro_read_tx, gyro_read_rx, 7, HAL_MAX_DELAY);
-
-	IMU_CS_HIGH();
-
-	*gx_raw = (int16_t) (gyro_read_rx[2] << 8 | gyro_read_rx[1]);
-
-	*gy_raw = (int16_t) (gyro_read_rx[4] << 8 | gyro_read_rx[3]);
-
-	*gz_raw = (int16_t) (gyro_read_rx[6] << 8 | gyro_read_rx[5]);
-
-
-}
 
 void IMU_Gyro_Read_Conv(){
-	IMU_Gyro_Read(&gx_raw, &gy_raw, &gz_raw);
+	SPI_MultiReg_Read(0x22, &gx_raw, &gy_raw, &gz_raw);
 
 	float gx_dps = gx_raw * 0.00875;
 
 	float gy_dps = gy_raw * 0.00875;
 
 	float gz_dps = gz_raw * 0.00875;
-
-//	char msg2[64];
-//
-//	int len2 = snprintf(msg2, sizeof(msg2), "G_x : %.3f G_y : %.3f  G_z : %.3f ", gx_dps, gy_dps, gz_dps);
-//
-//	HAL_UART_Transmit(&huart2, (uint8_t *)msg2, len2, HAL_MAX_DELAY);
 
 	UART_Load_Read_Msg("Gyro", gx_dps, gy_dps, gz_dps);
 }
@@ -224,7 +170,7 @@ static void Gyro_Calibrate(float *gyro_bias_x, float *gyro_bias_y, float *gyro_b
 	int32_t sum_z = 0;
 
 	for(int i = 0; i < GYRO_SAMPLES; i++){
-		IMU_Gyro_Read(&gx_raw, &gy_raw, &gz_raw);
+		SPI_MultiReg_Read(0x22, &gx_raw, &gy_raw, &gz_raw);
 
 		sum_x += gx_raw;
 
@@ -245,23 +191,15 @@ static void IMU_Gyro_Calibrated_Read(int16_t *gx_raw, int16_t *gy_raw, int16_t *
 
 	Gyro_Calibrate(&gyro_bias_x, &gyro_bias_y, &gyro_bias_z);
 
-	uint8_t gyro_read_tx[7];
-	uint8_t gyro_read_rx[7];
+	SPI_MultiReg_Read(0x22, gx_raw, gy_raw, gz_raw);
 
-	gyro_read_tx[0] = 0x22 | SPI_READ_BIT;
-	gyro_read_tx[1] = 0X00;
 
-	IMU_CS_LOW();
 
-	HAL_SPI_TransmitReceive(hspi_handle, gyro_read_tx, gyro_read_rx, 7, HAL_MAX_DELAY);
+	*gx_raw = (int16_t) ((gx_raw[2] << 8 | gx_raw[1]) - gyro_bias_x);
 
-	IMU_CS_HIGH();
+	*gy_raw = (int16_t) ((gx_raw[4] << 8 | gx_raw[3]) - gyro_bias_y);
 
-	*gx_raw = (int16_t) ((gyro_read_rx[2] << 8 | gyro_read_rx[1]) - gyro_bias_x);
-
-	*gy_raw = (int16_t) ((gyro_read_rx[4] << 8 | gyro_read_rx[3]) - gyro_bias_y);
-
-	*gz_raw = (int16_t) ((gyro_read_rx[6] << 8 | gyro_read_rx[5]) - gyro_bias_z);
+	*gz_raw = (int16_t) ((gx_raw[6] << 8 | gx_raw[5]) - gyro_bias_z);
 
 
 }
@@ -277,9 +215,5 @@ void IMU_Gyro_Calibrated_Read_Conv(){
 
 	UART_Load_Read_Msg("Gyro", gx_dps, gy_dps, gz_dps);
 
-//	char msg2[64];
-//
-//	int len2 = snprintf(msg2, sizeof(msg2), "\nCalibrated \n\r G_x : %.3f G_y : %.3f  G_z : %.3f \n\r", gx_dps, gy_dps, gz_dps);
-//
-//	HAL_UART_Transmit(&huart2, (uint8_t *)msg2, len2, HAL_MAX_DELAY);
+
 }

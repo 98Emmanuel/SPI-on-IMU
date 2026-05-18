@@ -40,6 +40,26 @@ uint8_t SPI_Read(uint8_t reg, char *name){
 
   }
 
+ void SPI_MultiReg_Read(uint8_t reg, int16_t *z_raw, int16_t *y_raw, int16_t *x_raw){
+	uint8_t multi_read_tx[7];
+	uint8_t multi_read_rx[7];
+
+	multi_read_tx[0] = reg | SPI_READ_BIT;
+	multi_read_tx[1] = 0x00;
+
+	IMU_CS_LOW();
+
+	HAL_SPI_TransmitReceive(spi_handle, multi_read_tx, multi_read_rx, 7, HAL_MAX_DELAY);
+
+	IMU_CS_HIGH();
+
+	*z_raw = (int16_t)(multi_read_rx[2] << 8 | multi_read_rx[1]);
+
+	*y_raw = (int16_t)(multi_read_rx[4] << 8 | multi_read_rx[3]);
+
+	*x_raw = (int16_t)(multi_read_rx[6] << 8 | multi_read_rx[5]);
+}
+
 void SPI_Write(uint8_t reg, uint8_t value){
 	uint8_t write_tx[2];
 
